@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amigo secreto</title>
+<meta name="claude:search" content="Sorteador de amigo secreto. Quem organiza adiciona os nomes e gera um convite; cada participante escolhe o próprio nome e vê quem tirou. Também chamado de amigo oculto.">
+<style>
+:root{color-scheme:light;--bg:#eef3ef;--card:#fff;--ink:#17251d;--mut:#54665b;--ac:#a3163c;--on:#fff;--line:#c5d3c9}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101a14;--card:#19261e;--ink:#eaf2ec;--mut:#a3b5a9;--ac:#ff8098;--on:#23040c;--line:#33463a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101a14;--card:#19261e;--ink:#eaf2ec;--mut:#a3b5a9;--ac:#ff8098;--on:#23040c;--line:#33463a}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:inherit}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:2rem 1rem}
+h1{font:700 2.2rem/1.1 Georgia,serif;color:var(--ac);margin:0 0 1rem}
+p{color:var(--mut)}
+input,textarea,button{font:inherit;width:100%;padding:.7rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:.3rem 0}
+button{cursor:pointer}
+.p{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:600}
+ul{list-style:none;padding:0}
+li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;border-bottom:1px dashed var(--line)}
+li button{width:auto}
+#res{font:700 2rem Georgia,serif;text-align:center;border:2px dashed var(--ac);border-radius:12px;padding:1.5rem;background:var(--card);overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>Amigo secreto</h1>
+
+<section id="org">
+<p>Adicione quem vai participar, incluindo você.</p>
+<input id="nome" placeholder="Nome" maxlength="40">
+<button id="add">Adicionar</button>
+<ul id="lista"></ul>
+<input id="url" placeholder="Endereço do site: https://usuario.github.io/amigo-secreto/">
+<button id="sortear" class="p">Sortear e gerar convite</button>
+<div id="saida" hidden>
+<textarea id="convite" rows="6" readonly></textarea>
+<button id="copiar" class="p">Copiar convite</button>
+</div>
+<p>Recebeu um convite? Cole a mensagem aqui.</p>
+<textarea id="colar" rows="3" placeholder="Mensagem ou código"></textarea>
+<button id="entrar">Entrar no grupo</button>
+</section>
+
+<section id="part" hidden>
+<p id="dica">Toque no seu nome. Não abra o nome de outra pessoa.</p>
+<ul id="nomes"></ul>
+<div id="conf" hidden>
+<p id="perg"></p>
+<button id="ver" class="p">Sim, sou eu</button>
+<button id="voltar">Voltar</button>
+</div>
+<div id="fim" hidden>
+<p>Você tirou:</p>
+<div id="res"></div>
+<button id="esconder">Esconder</button>
+</div>
+</section>
+<p id="msg" role="alert"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let nomes=[],grupo=null,eu=null;
+const ler=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const rand=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+const cod=o=>'AS'+Array.from(new TextEncoder().encode(JSON.stringify(o)),b=>b.toString(16).padStart(2,'0')).join('');
+const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(s.slice(2).match(/../g),h=>parseInt(h,16))));
+function lista(){
+  $('lista').replaceChildren(...nomes.map((n,i)=>{
+    const li=document.createElement('li'),b=document.createElement('button');
+    li.textContent=n;b.textContent='Remover';
+    b.onclick=()=>{nomes.splice(i,1);lista()};
+    li.append(b);return li}));
+  $('saida').hidden=true;gravar('as-nomes',JSON.stringify(nomes));
+}
+function add(){
+  const n=$('nome').value.trim();$('msg').textContent='';
+  if(!n)return;
+  if(nomes.some(x=>x.toLowerCase()===n.toLowerCase())){$('msg').textContent='Esse nome já está na lista. Use um sobrenome ou apelido.';return}
+  nomes.push(n);$('nome').value='';$('nome').focus();lista();
+}
+$('add').onclick=add;
+$('nome').onkeydown=e=>{if(e.key==='Enter')add()};
+$('sortear').onclick=()=>{
+  if(nomes.length<3){$('msg').textContent='Adicione pelo menos 3 nomes.';return}
+  // Ciclo de Sattolo: ninguém tira a si mesmo e nenhum nome se repete
+  const t=nomes.map((_,i)=>i);
+  for(let i=t.length-1;i>0;i--){const j=rand(i);[t[i],t[j]]=[t[j],t[i]]}
+  const c=cod({n:nomes,t}),u=$('url').value.trim().split('#')[0];
+  if(!/^https?:\/\//.test(u)){$('msg').textContent='Informe o endereço do site, começando com https://';return}
+  gravar('as-url',u);
+  $('convite').value='Amigo secreto! Abra o link, toque no seu nome e veja quem você tirou.\n'+u+'#'+c+'\n'+'\nSe os nomes não aparecerem, copie esta mensagem inteira e cole na página.\nCódigo: '+c;
+  $('saida').hidden=false;$('msg').textContent='';
+};
+$('copiar').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('convite').value);$('copiar').textContent='Copiado'}
+  catch(e){$('convite').select();$('msg').textContent='Selecione o texto e copie manualmente.'}
+};
+function abrir(texto){
+  const m=texto.match(/AS7b(?:[0-9a-f]{2})+/);
+  if(!m)return false;
+  try{grupo=dec(m[0])}catch(e){return false}
+  const chave='as-eu-'+m[0].slice(-60),salvo=ler(chave);
+  $('org').hidden=true;$('part').hidden=false;$('msg').textContent='';
+  const escolher=i=>{eu=i;$('nomes').hidden=true;$('dica').hidden=true;$('conf').hidden=false;$('perg').textContent='Você é '+grupo.n[i]+'?'};
+  $('nomes').replaceChildren(...grupo.n.map((n,i)=>{
+    const li=document.createElement('li'),b=document.createElement('button');
+    b.textContent=n;b.style.width='100%';b.onclick=()=>escolher(i);li.append(b);return li}));
+  $('ver').onclick=()=>{gravar(chave,eu);$('conf').hidden=true;$('fim').hidden=false;$('res').textContent=grupo.n[grupo.t[eu]]};
+  const inicio=()=>{$('fim').hidden=$('conf').hidden=true;$('res').textContent='';
+    if(ler(chave)!==null)escolher(+ler(chave));else{$('nomes').hidden=$('dica').hidden=false}};
+  $('voltar').onclick=()=>{$('conf').hidden=true;$('nomes').hidden=$('dica').hidden=false};
+  $('esconder').onclick=inicio;
+  if(salvo!==null&&grupo.n[+salvo]){escolher(+salvo);$('voltar').hidden=true}
+  return true;
+}
+$('entrar').onclick=()=>{if(!abrir($('colar').value))$('msg').textContent='Código não encontrado. Cole a mensagem inteira do convite.'};
+try{nomes=JSON.parse(ler('as-nomes'))||[]}catch(e){}
+$('url').value=location.hostname.endsWith('github.io')?location.href.split('#')[0]:ler('as-url')||'';
+lista();abrir(location.hash);
+addEventListener('hashchange',()=>abrir(location.hash));
+</script>
+</body>
+</html>
